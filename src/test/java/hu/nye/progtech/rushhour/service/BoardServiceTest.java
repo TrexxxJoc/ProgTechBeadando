@@ -1,172 +1,91 @@
 package hu.nye.progtech.rushhour.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import hu.nye.progtech.rushhour.model.Board;
 import hu.nye.progtech.rushhour.model.Direction;
-import hu.nye.progtech.rushhour.model.Move;
+import hu.nye.progtech.rushhour.model.MoveCommand;
 import hu.nye.progtech.rushhour.model.Orientation;
 import hu.nye.progtech.rushhour.model.Position;
 import hu.nye.progtech.rushhour.model.Vehicle;
-import java.util.Collections;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 class BoardServiceTest {
 
-    private BoardService underTest;
+    private BoardService boardService;
+    private Board board;
 
     @BeforeEach
     void setUp() {
-        underTest = new BoardService();
+        boardService = new BoardService();
+        Map<Character, Vehicle> vehicles = new LinkedHashMap<>();
+        vehicles.put('A', new Vehicle('A', new Position(2, 1), 2, Orientation.HORIZONTAL));
+        vehicles.put('B', new Vehicle('B', new Position(3, 4), 2, Orientation.HORIZONTAL));
+        vehicles.put('C', new Vehicle('C', new Position(1, 4), 2, Orientation.VERTICAL));
+        board = new Board(6, 6, new Position(2, 5), new Position(3, 0), vehicles);
     }
 
     @Test
-    void testCreateDefaultBoardShouldReturnValidSixByTwelveBoardWhenCalled() {
-        // Given - setUp
-
-        // When
-        Board board = underTest.createDefaultBoard();
-
-        // Then
-        assertNotNull(board);
-        assertEquals(6, board.getRows());
-        assertEquals(12, board.getCols());
-        assertTrue(board.findVehicleById('A').isPresent());
-        assertTrue(board.findVehicleById('B').isPresent());
+    void testIsValidMoveShouldReturnTrueForValidLongHorizontalSlide() {
+        MoveCommand cmd = new MoveCommand('A', Direction.RIGHT, 1);
+        assertTrue(boardService.isValidMove(board, cmd));
     }
 
     @Test
-    void testIsValidMoveShouldReturnTrueWhenPathIsClearForHorizontalVehicle() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move move = new Move('A', Direction.RIGHT, 1);
-
-        // When
-        boolean result = underTest.isValidMove(board, move);
-
-        // Then
-        assertTrue(result);
+    void testIsValidMoveShouldReturnFalseWhenBlockedByOtherVehicle() {
+        // C is at (1,4) and (2,4), so A cannot move to col 4
+        MoveCommand cmd = new MoveCommand('A', Direction.RIGHT, 3);
+        assertFalse(boardService.isValidMove(board, cmd));
     }
 
     @Test
-    void testIsValidMoveShouldReturnFalseWhenMoveIsNullOrStepsNonPositive() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move invalidMove = new Move('A', Direction.RIGHT, 0);
-
-        // When & Then
-        assertFalse(underTest.isValidMove(board, null));
-        assertFalse(underTest.isValidMove(board, invalidMove));
+    void testIsValidMoveShouldReturnFalseForWrongOrientation() {
+        MoveCommand cmd = new MoveCommand('A', Direction.UP, 1);
+        assertFalse(boardService.isValidMove(board, cmd));
+        MoveCommand verticalWrong = new MoveCommand('C', Direction.LEFT, 1);
+        assertFalse(boardService.isValidMove(board, verticalWrong));
     }
 
     @Test
-    void testIsValidMoveShouldReturnFalseWhenVehicleDoesNotExist() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move move = new Move('Z', Direction.RIGHT, 1);
-
-        // When
-        boolean result = underTest.isValidMove(board, move);
-
-        // Then
-        assertFalse(result);
+    void testIsValidMoveShouldReturnFalseWhenOutOfBoundsOrUnknownVehicle() {
+        assertFalse(boardService.isValidMove(board, new MoveCommand('A', Direction.LEFT, 2)));
+        assertFalse(boardService.isValidMove(board, new MoveCommand('Z', Direction.RIGHT, 1)));
+        assertFalse(boardService.isValidMove(null, new MoveCommand('A', Direction.RIGHT, 1)));
+        assertFalse(boardService.isValidMove(board, null));
     }
 
     @Test
-    void testIsValidMoveShouldReturnFalseWhenHorizontalVehicleTriesToMoveVertically() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move move = new Move('A', Direction.UP, 1);
+    void testApplyMoveShouldUpdateVehiclePositionAndDetectHumanWin() {
+        // Move C down out of the way: C from (1,4)-(2,4) -> down 2 -> (3,4) blocked by B, so move C up 1 to (0,4)-(1,4)
+        Board afterC = boardService.applyMove(board, new MoveCommand('C', Direction.UP, 1));
+        assertEquals(new Position(0, 4), afterC.getVehicle('C').getStartPosition());
 
-        // When
-        boolean result = underTest.isValidMove(board, move);
-
-        // Then
-        assertFalse(result);
+        Board afterA = boardService.applyMove(afterC, new MoveCommand('A', Direction.RIGHT, 3));
+        assertTrue(boardService.hasHumanWon(afterA));
+        assertFalse(boardService.hasAiWon(afterA));
     }
 
     @Test
-    void testIsValidMoveShouldReturnFalseWhenVerticalVehicleTriesToMoveHorizontally() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move move = new Move('C', Direction.LEFT, 1);
-
-        // When
-        boolean result = underTest.isValidMove(board, move);
-
-        // Then
-        assertFalse(result);
+    void testApplyMoveShouldDetectAiWinWhenBReachesLeftExit() {
+        Board afterB = boardService.applyMove(board, new MoveCommand('B', Direction.LEFT, 4));
+        assertTrue(boardService.hasAiWon(afterB));
     }
 
     @Test
-    void testIsValidMoveShouldReturnFalseWhenPathIsBlockedByAnotherVehicle() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        // 'A' (2,1)-(2,2) jobbra 2 lépéssel beleütközik 'C'-be (ami a (2,4) mezőn is áll)
-        Move move = new Move('A', Direction.RIGHT, 2);
-
-        // When
-        boolean result = underTest.isValidMove(board, move);
-
-        // Then
-        assertFalse(result);
+    void testApplyMoveShouldThrowExceptionWhenMoveInvalid() {
+        MoveCommand invalid = new MoveCommand('A', Direction.DOWN, 1);
+        assertThrows(IllegalArgumentException.class, () -> boardService.applyMove(board, invalid));
     }
 
     @Test
-    void testIsValidMoveShouldReturnFalseWhenVehicleMovesOutOfBounds() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move move = new Move('A', Direction.LEFT, 5);
-
-        // When
-        boolean result = underTest.isValidMove(board, move);
-
-        // Then
-        assertFalse(result);
-    }
-
-    @Test
-    void testApplyMoveShouldUpdateVehiclePositionWhenMoveIsValid() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move move = new Move('A', Direction.RIGHT, 1);
-
-        // When
-        boolean applied = underTest.applyMove(board, move);
-
-        // Then
-        assertTrue(applied);
-        Vehicle movedA = board.findVehicleById('A').orElseThrow();
-        assertEquals(new Position(2, 2), movedA.getTopLeft());
-    }
-
-    @Test
-    void testApplyMoveShouldReturnFalseWhenMoveIsInvalid() {
-        // Given
-        Board board = underTest.createDefaultBoard();
-        Move move = new Move('A', Direction.UP, 1);
-
-        // When
-        boolean applied = underTest.applyMove(board, move);
-
-        // Then
-        assertFalse(applied);
-    }
-
-    @Test
-    void testIsHumanWinnerShouldReturnTrueWhenCarAReachesHumanExit() {
-        // Given
-        Vehicle winningCar = new Vehicle('A', new Position(2, 10), 2, Orientation.HORIZONTAL);
-        Board board = new Board(6, 12, Collections.singletonList(winningCar), new Position(2, 11), new Position(3, 0));
-
-        // When
-        boolean winner = underTest.isHumanWinner(board);
-
-        // Then
-        assertTrue(winner);
+    void testGetAllValidMovesShouldReturnNonEmptyList() {
+        assertFalse(boardService.getAllValidMoves(board).isEmpty());
     }
 }

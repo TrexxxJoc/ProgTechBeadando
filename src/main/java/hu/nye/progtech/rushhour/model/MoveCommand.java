@@ -3,17 +3,19 @@ package hu.nye.progtech.rushhour.model;
 import java.util.Objects;
 
 /**
- * Egy játékos által kiadott csúsztatási parancsot reprezentáló immutábilis VO.
+ * Egy lepesi utasitast leiro immutabilis Value Object.
  */
-public final class Move {
-
+public final class MoveCommand {
     private final char vehicleId;
     private final Direction direction;
     private final int steps;
 
-    public Move(char vehicleId, Direction direction, int steps) {
+    public MoveCommand(char vehicleId, Direction direction, int steps) {
         this.vehicleId = Character.toUpperCase(vehicleId);
-        this.direction = direction;
+        this.direction = Objects.requireNonNull(direction, "Az irany nem lehet null");
+        if (steps <= 0) {
+            throw new IllegalArgumentException("A lepesszamnak pozitivnak kell lennie");
+        }
         this.steps = steps;
     }
 
@@ -37,8 +39,8 @@ public final class Move {
         if (o == null || getClass() != o.getClass()) {
             return false;
         }
-        Move move = (Move) o;
-        return vehicleId == move.vehicleId && steps == move.steps && direction == move.direction;
+        MoveCommand that = (MoveCommand) o;
+        return vehicleId == that.vehicleId && steps == that.steps && direction == that.direction;
     }
 
     @Override
@@ -48,10 +50,6 @@ public final class Move {
 
     @Override
     public String toString() {
-        return "Move{"
-                + "vehicleId=" + vehicleId
-                + ", direction=" + direction
-                + ", steps=" + steps
-                + '}';
+        return vehicleId + " " + direction + " " + steps;
     }
 }

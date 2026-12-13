@@ -4,17 +4,14 @@
           "https://checkstyle.org/dtds/configuration_1_3.dtd">
 <module name="Checker">
     <property name="charset" value="UTF-8"/>
-    <property name="severity" value="warning"/>
     <module name="TreeWalker">
-        <module name="AvoidStarImport"/>
         <module name="UnusedImports"/>
+        <module name="RedundantImport"/>
         <module name="NeedBraces"/>
+        <module name="LeftCurly"/>
+        <module name="RightCurly"/>
         <module name="EmptyBlock"/>
-        <module name="MethodLength">
-            <property name="max" value="80"/>
-        </module>
-        <module name="ParameterNumber">
-            <property name="max" value="7"/>
-        </module>
+        <module name="EqualsHashCode"/>
+        <module name="SimplifyBooleanReturn"/>
     </module>
 </module>

@@ -1,69 +1,39 @@
 package hu.nye.progtech.rushhour.service;
 
 import hu.nye.progtech.rushhour.model.Direction;
-import hu.nye.progtech.rushhour.model.Move;
-import java.util.Optional;
+import hu.nye.progtech.rushhour.model.MoveCommand;
 
 /**
- * A parancssorról beérkező szöveges lépések (pl. "A RIGHT 2" vagy "C DOWN 1")
- * feldolgozásáért felelős osztály.
+ * Parancssori bemenet feldolgozasa.
  */
 public class CommandParser {
 
-    /**
-     * Szöveges bemenetből Move objektumot állít elő, ha a formátum helyes.
-     * Várt formátum: "<JárműID> <IRÁNY> <LÉPÉSSZÁM>" (pl. "A RIGHT 2" vagy "A J 2").
-     */
-    public Optional<Move> parseMove(String input) {
-        if (input == null || input.trim().isEmpty()) {
-            return Optional.empty();
+    public MoveCommand parseMove(String input) {
+        if (input == null || input.isBlank()) {
+            throw new IllegalArgumentException("Ures parancs!");
         }
-        String[] parts = input.trim().split("\\s+");
-        if (parts.length != 3 || parts[0].length() != 1) {
-            return Optional.empty();
+        String[] parts = input.trim().split("\s+");
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Hibas formatum! Helyes: <JARMU> <IRANY> <LEPESSZAM> (pl. A RIGHT 2)");
         }
-
+        if (parts[0].length() != 1 || !Character.isLetter(parts[0].charAt(0))) {
+            throw new IllegalArgumentException("A jarmu azonositoja egyetlen betu kell legyen!");
+        }
         char vehicleId = Character.toUpperCase(parts[0].charAt(0));
-        Optional<Direction> directionOpt = parseDirection(parts[1]);
-        if (directionOpt.isEmpty()) {
-            return Optional.empty();
-        }
 
+        Direction direction;
         try {
-            int steps = Integer.parseInt(parts[2]);
-            if (steps <= 0) {
-                return Optional.empty();
-            }
-            return Optional.of(new Move(vehicleId, directionOpt.get(), steps));
-        } catch (NumberFormatException e) {
-            return Optional.empty();
+            direction = Direction.valueOf(parts[1].toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Ervenytelen irany! Hasznald: UP, DOWN, LEFT, RIGHT");
         }
-    }
 
-    private Optional<Direction> parseDirection(String rawDir) {
-        String upper = rawDir.toUpperCase();
-        switch (upper) {
-            case "UP":
-            case "U":
-            case "FEL":
-            case "F":
-                return Optional.of(Direction.UP);
-            case "DOWN":
-            case "D":
-            case "LE":
-                return Optional.of(Direction.DOWN);
-            case "LEFT":
-            case "L":
-            case "BAL":
-            case "B":
-                return Optional.of(Direction.LEFT);
-            case "RIGHT":
-            case "R":
-            case "JOBB":
-            case "J":
-                return Optional.of(Direction.RIGHT);
-            default:
-                return Optional.empty();
+        int steps;
+        try {
+            steps = Integer.parseInt(parts[2]);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("A lepesszamnak egesz szamnak kell lennie!");
         }
+        return new MoveCommand(vehicleId, direction, steps);
     }
 }

@@ -1,28 +1,29 @@
 package hu.nye.progtech.rushhour.model;
 
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
- * A játéktábla aktuális állapotát leíró osztály .
+ * A jatektabla allapotat tarolo osztaly.
  */
-public class Board {
-
+public final class Board {
     private final int rows;
     private final int cols;
-    private final List<Vehicle> vehicles;
     private final Position humanExit;
     private final Position aiExit;
+    private final Map<Character, Vehicle> vehicles;
 
-    public Board(int rows, int cols, List<Vehicle> vehicles, Position humanExit, Position aiExit) {
+    public Board(int rows, int cols, Position humanExit, Position aiExit, Map<Character, Vehicle> vehicles) {
+        if (rows < 3 || cols < 3) {
+            throw new IllegalArgumentException("A tabla merete legalabb 3x3 kell legyen");
+        }
         this.rows = rows;
         this.cols = cols;
-        this.vehicles = new ArrayList<>(vehicles);
-        this.humanExit = humanExit;
-        this.aiExit = aiExit;
+        this.humanExit = Objects.requireNonNull(humanExit);
+        this.aiExit = Objects.requireNonNull(aiExit);
+        this.vehicles = Collections.unmodifiableMap(new LinkedHashMap<>(vehicles));
     }
 
     public int getRows() {
@@ -33,10 +34,6 @@ public class Board {
         return cols;
     }
 
-    public List<Vehicle> getVehicles() {
-        return Collections.unmodifiableList(vehicles);
-    }
-
     public Position getHumanExit() {
         return humanExit;
     }
@@ -45,28 +42,18 @@ public class Board {
         return aiExit;
     }
 
-    public Optional<Vehicle> findVehicleById(char id) {
-        char upperId = Character.toUpperCase(id);
-        for (Vehicle v : vehicles) {
-            if (Character.toUpperCase(v.getId()) == upperId) {
-                return Optional.of(v);
-            }
-        }
-        return Optional.empty();
+    public Map<Character, Vehicle> getVehicles() {
+        return vehicles;
     }
 
-    public void updateVehicle(Vehicle updatedVehicle) {
-        for (int i = 0; i < vehicles.size(); i++) {
-            if (vehicles.get(i).getId() == updatedVehicle.getId()) {
-                vehicles.set(i, updatedVehicle);
-                return;
-            }
-        }
+    public Vehicle getVehicle(char id) {
+        return vehicles.get(Character.toUpperCase(id));
     }
 
-    public boolean isInside(Position pos) {
-        return pos.getRow() >= 0 && pos.getRow() < rows
-                && pos.getCol() >= 0 && pos.getCol() < cols;
+    public Board withUpdatedVehicle(Vehicle updated) {
+        Map<Character, Vehicle> copy = new LinkedHashMap<>(this.vehicles);
+        copy.put(updated.getId(), updated);
+        return new Board(this.rows, this.cols, this.humanExit, this.aiExit, copy);
     }
 
     @Override
@@ -80,24 +67,13 @@ public class Board {
         Board board = (Board) o;
         return rows == board.rows
                 && cols == board.cols
-                && Objects.equals(vehicles, board.vehicles)
                 && Objects.equals(humanExit, board.humanExit)
-                && Objects.equals(aiExit, board.aiExit);
+                && Objects.equals(aiExit, board.aiExit)
+                && Objects.equals(vehicles, board.vehicles);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(rows, cols, vehicles, humanExit, aiExit);
-    }
-
-    @Override
-    public String toString() {
-        return "Board{"
-                + "rows=" + rows
-                + ", cols=" + cols
-                + ", vehiclesCount=" + vehicles.size()
-                + ", humanExit=" + humanExit
-                + ", aiExit=" + aiExit
-                + '}';
+        return Objects.hash(rows, cols, humanExit, aiExit, vehicles);
     }
 }

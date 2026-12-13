@@ -2,9 +2,10 @@ package hu.nye.progtech.rushhour.model;
 
 import java.util.Objects;
 
-
+/**
+ * Immutabilis koordinatapar (sor, oszlop) a tablan.
+ */
 public final class Position {
-
     private final int row;
     private final int col;
 
@@ -19,10 +20,6 @@ public final class Position {
 
     public int getCol() {
         return col;
-    }
-
-    public Position shift(int dRow, int dCol) {
-        return new Position(this.row + dRow, this.col + dCol);
     }
 
     @Override
@@ -44,6 +41,6 @@ public final class Position {
 
     @Override
     public String toString() {
-        return "Position{" + "row=" + row + ", col=" + col + '}';
+        return "(" + row + "," + col + ")";
     }
 }

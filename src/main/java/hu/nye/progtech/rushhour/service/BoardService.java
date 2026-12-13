@@ -2,71 +2,49 @@ package hu.nye.progtech.rushhour.service;
 
 import hu.nye.progtech.rushhour.model.Board;
 import hu.nye.progtech.rushhour.model.Direction;
-import hu.nye.progtech.rushhour.model.Move;
+import hu.nye.progtech.rushhour.model.MoveCommand;
 import hu.nye.progtech.rushhour.model.Orientation;
 import hu.nye.progtech.rushhour.model.Position;
 import hu.nye.progtech.rushhour.model.Vehicle;
-import java.util.Arrays;
+
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Set;
 
 /**
- * A játéktábla üzleti logikájáért (alapértelmezett pálya betöltése, lépések ellenőrzése
- * és végrehajtása) felelős szolgáltatás osztály.
+ * A Rush Hour jatek uzleti logikaja: lepeselemzes, csusztatas es gyozelmi feltetel.
  */
 public class BoardService {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(BoardService.class);
-
-    /**
-     * Létrehoz egy alapértelmezett 6x12-es Rush Hour pályát a két céljárművel (A és B)
-     * valamint néhány akadállyal.
-     */
-    public Board createDefaultBoard() {
-        LOGGER.info("Alapertelmezett 6x12-es Rush Hour palya letrehozasa.");
-        List<Vehicle> defaultVehicles = Arrays.asList(
-                new Vehicle('A', new Position(2, 1), 2, Orientation.HORIZONTAL),
-                new Vehicle('B', new Position(3, 9), 2, Orientation.HORIZONTAL),
-                new Vehicle('C', new Position(1, 4), 3, Orientation.VERTICAL),
-                new Vehicle('D', new Position(2, 7), 2, Orientation.VERTICAL),
-                new Vehicle('E', new Position(0, 2), 3, Orientation.HORIZONTAL),
-                new Vehicle('F', new Position(4, 3), 2, Orientation.HORIZONTAL)
-        );
-        Position humanExit = new Position(2, 11);
-        Position aiExit = new Position(3, 0);
-        return new Board(6, 12, defaultVehicles, humanExit, aiExit);
-    }
-
-    /**
-     * Ellenőrzi, hogy a megadott lépés szabályos-e az aktuális táblán.
-     */
-    public boolean isValidMove(Board board, Move move) {
-        if (move == null || move.getSteps() <= 0) {
+    public boolean isValidMove(Board board, MoveCommand command) {
+        if (board == null || command == null) {
             return false;
         }
-        Optional<Vehicle> vehicleOpt = board.findVehicleById(move.getVehicleId());
-        if (vehicleOpt.isEmpty()) {
-            LOGGER.warn("Nem talalhato jarmu ezzel az azonosítoval: {}", move.getVehicleId());
+        Vehicle vehicle = board.getVehicle(command.getVehicleId());
+        if (vehicle == null) {
+            return false;
+        }
+        if (!isDirectionCompatible(vehicle.getOrientation(), command.getDirection())) {
             return false;
         }
 
-        Vehicle vehicle = vehicleOpt.get();
-        if (!isDirectionCompatible(vehicle.getOrientation(), move.getDirection())) {
-            LOGGER.warn("A(z) {} jarmu nem mozoghat {} iranyba!", vehicle.getId(), move.getDirection());
-            return false;
-        }
+        Set<Position> occupiedByOthers = getOccupiedByOthers(board, vehicle.getId());
+        int dRow = getRowDelta(command.getDirection());
+        int dCol = getColDelta(command.getDirection());
 
-        for (int step = 1; step <= move.getSteps(); step++) {
-            Position nextTopLeft = vehicle.getTopLeft().shift(
-                    move.getDirection().getRowDelta() * step,
-                    move.getDirection().getColDelta() * step
+        for (int step = 1; step <= command.getSteps(); step++) {
+            Position candidateStart = new Position(
+                    vehicle.getStartPosition().getRow() + dRow * step,
+                    vehicle.getStartPosition().getCol() + dCol * step
             );
-            Vehicle steppedVehicle = vehicle.moveTo(nextTopLeft);
-
-            for (Position pos : steppedVehicle.getOccupiedPositions()) {
-                if (!board.isInside(pos) || isOccupiedByOther(board, pos, vehicle.getId())) {
+            Vehicle candidateVehicle = vehicle.withPosition(candidateStart);
+            for (Position pos : candidateVehicle.getOccupiedPositions()) {
+                if (pos.getRow() < 0 || pos.getRow() >= board.getRows()
+                        || pos.getCol() < 0 || pos.getCol() >= board.getCols()) {
+                    return false;
+                }
+                if (occupiedByOthers.contains(pos)) {
                     return false;
                 }
             }
@@ -74,30 +52,50 @@ public class BoardService {
         return true;
     }
 
-    /**
-     * Végrehajtja a lépést a táblán, amennyiben az szabályos.
-     */
-    public boolean applyMove(Board board, Move move) {
-        if (!isValidMove(board, move)) {
-            return false;
+    public Board applyMove(Board board, MoveCommand command) {
+        if (!isValidMove(board, command)) {
+            throw new IllegalArgumentException("Ervenytelen lepes: " + command);
         }
-        Vehicle vehicle = board.findVehicleById(move.getVehicleId()).orElseThrow();
-        Position newTopLeft = vehicle.getTopLeft().shift(
-                move.getDirection().getRowDelta() * move.getSteps(),
-                move.getDirection().getColDelta() * move.getSteps()
+        Vehicle vehicle = board.getVehicle(command.getVehicleId());
+        int dRow = getRowDelta(command.getDirection());
+        int dCol = getColDelta(command.getDirection());
+
+        Position newPos = new Position(
+                vehicle.getStartPosition().getRow() + dRow * command.getSteps(),
+                vehicle.getStartPosition().getCol() + dCol * command.getSteps()
         );
-        board.updateVehicle(vehicle.moveTo(newTopLeft));
-        LOGGER.info("Sikeres lepes: {} -> {} ({} mezo)", move.getVehicleId(), move.getDirection(), move.getSteps());
-        return true;
+        return board.withUpdatedVehicle(vehicle.withPosition(newPos));
     }
 
-    /**
-     * Ellenőrzi, hogy a humán játékos ('A' céljármű) elérte-e a kijáratát.
-     */
-    public boolean isHumanWinner(Board board) {
-        Optional<Vehicle> humanCar = board.findVehicleById('A');
-        return humanCar.isPresent()
-                && humanCar.get().getOccupiedPositions().contains(board.getHumanExit());
+    public boolean hasHumanWon(Board board) {
+        Vehicle humanCar = board.getVehicle('A');
+        return humanCar != null && humanCar.getOccupiedPositions().contains(board.getHumanExit());
+    }
+
+    public boolean hasAiWon(Board board) {
+        Vehicle aiCar = board.getVehicle('B');
+        return aiCar != null && aiCar.getOccupiedPositions().contains(board.getAiExit());
+    }
+
+    public List<MoveCommand> getAllValidMoves(Board board) {
+        List<MoveCommand> validMoves = new ArrayList<>();
+        for (Vehicle vehicle : board.getVehicles().values()) {
+            Direction[] dirs = vehicle.getOrientation() == Orientation.HORIZONTAL
+                    ? new Direction[]{Direction.LEFT, Direction.RIGHT}
+                    : new Direction[]{Direction.UP, Direction.DOWN};
+            int maxDist = Math.max(board.getRows(), board.getCols());
+            for (Direction dir : dirs) {
+                for (int s = 1; s <= maxDist; s++) {
+                    MoveCommand cmd = new MoveCommand(vehicle.getId(), dir, s);
+                    if (isValidMove(board, cmd)) {
+                        validMoves.add(cmd);
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        return validMoves;
     }
 
     private boolean isDirectionCompatible(Orientation orientation, Direction direction) {
@@ -107,12 +105,33 @@ public class BoardService {
         return direction == Direction.UP || direction == Direction.DOWN;
     }
 
-    private boolean isOccupiedByOther(Board board, Position pos, char currentVehicleId) {
-        for (Vehicle v : board.getVehicles()) {
-            if (v.getId() != currentVehicleId && v.getOccupiedPositions().contains(pos)) {
-                return true;
+    private Set<Position> getOccupiedByOthers(Board board, char excludedId) {
+        Set<Position> occupied = new HashSet<>();
+        for (Vehicle v : board.getVehicles().values()) {
+            if (v.getId() != excludedId) {
+                occupied.addAll(v.getOccupiedPositions());
             }
         }
-        return false;
+        return occupied;
+    }
+
+    private int getRowDelta(Direction direction) {
+        if (direction == Direction.UP) {
+            return -1;
+        }
+        if (direction == Direction.DOWN) {
+            return 1;
+        }
+        return 0;
+    }
+
+    private int getColDelta(Direction direction) {
+        if (direction == Direction.LEFT) {
+            return -1;
+        }
+        if (direction == Direction.RIGHT) {
+            return 1;
+        }
+        return 0;
     }
 }
